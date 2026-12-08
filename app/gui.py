@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QFileDialog,
+    QFormLayout,
     QFrame,
     QGroupBox,
     QHBoxLayout,
@@ -38,6 +39,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QProgressBar,
     QPushButton,
+    QSizePolicy,
     QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
@@ -495,21 +497,33 @@ class MainWindow(QMainWindow):
         left_layout = QVBoxLayout(left)
         left_layout.setContentsMargins(0, 0, 0, 0)
         left_layout.setSpacing(14)
+        # v0.1.3 — stretch di ATAS juga (sebelumnya cuma di bawah):
+        # blok kiri terpusat vertikal terhadap preview kanan yang
+        # jauh lebih tinggi, bukan menempel di atas.
+        left_layout.addStretch()
         self.meta_box = QGroupBox("Info gambar master")
-        meta_layout = QVBoxLayout(self.meta_box)
+        # v0.1.3 — SATU QFormLayout supaya semua nilai sejajar rapi
+        # dalam satu kolom. Sebelumnya tiap baris QHBoxLayout
+        # sendiri: label yang lebarnya beda membuat nilai mulai di
+        # posisi x yang beda (zigzag, kesan tidak rapi).
+        meta_layout = QFormLayout(self.meta_box)
+        meta_layout.setContentsMargins(12, 8, 12, 12)
+        meta_layout.setHorizontalSpacing(10)
+        meta_layout.setVerticalSpacing(6)
+        # Peluk konten, jangan meregang vertikal (kotak terasa kosong
+        # di bagian bawah kalau meregang mengikuti preview).
+        self.meta_box.setSizePolicy(
+            QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         self.meta_values: dict[str, QLabel] = {}
         fields = [
             ("Nama file", "name"), ("Resolusi", "resolution"),
             ("Ukuran file", "size"),
         ]
         for label, key in fields:
-            row = QHBoxLayout()
-            row.addWidget(QLabel(f"{label}:"))
             val = QLabel("-")
             val.setStyleSheet("font-weight: 600; color: #f8fafc;")
             val.setWordWrap(True)
-            row.addWidget(val, stretch=1)
-            meta_layout.addLayout(row)
+            meta_layout.addRow(f"{label}:", val)
             self.meta_values[key] = val
         left_layout.addWidget(self.meta_box)
 
