@@ -109,6 +109,56 @@ def test_main_window_terbangun_dan_semua_halaman_bisa_dibuka():
         win.close()
 
 
+def test_halaman1_dua_kolom_info_dan_preview(tmp_path):
+    """v0.1.1 — halaman 1 dua kolom: kiri info + resolusi output,
+    kanan preview gambar (sebelumnya preview + info numpuk
+    vertikal). Kolom hanya tampil setelah gambar dipilih.
+    """
+    pytest.importorskip("PIL", reason="Pillow tidak tersedia")
+    from PIL import Image
+
+    # _qapp() dulu: skip (bukan gagal) kalau PySide6 / plugin
+    # platform tidak tersedia — baru import Qt setelahnya.
+    _qapp()
+    from PySide6.QtWidgets import QHBoxLayout
+
+    from app.gui import MainWindow
+
+    gambar = tmp_path / "gambar.png"
+    Image.new("RGB", (800, 450), (20, 60, 90)).save(gambar)
+    win = MainWindow()
+    try:
+        win.show()
+        # Sebelum gambar dipilih: kolom tersembunyi.
+        assert hasattr(win, "page1_columns")
+        assert not win.page1_columns.isVisible()
+        win.set_image_file(gambar)
+        # Setelah dipilih: kolom tampil, layout-nya horizontal.
+        assert win.page1_columns.isVisible()
+        assert isinstance(win.page1_columns.layout(), QHBoxLayout)
+
+        def _di_dalam(widget, wadah):
+            w = widget
+            while w is not None:
+                if w is wadah:
+                    return True
+                w = w.parent()
+            return False
+
+        # Info, combo resolusi, dan preview berada di dalam wadah
+        # dua kolom yang sama (berdampingan, bukan numpuk).
+        assert _di_dalam(win.meta_box, win.page1_columns)
+        assert _di_dalam(win.resolution_combo, win.page1_columns)
+        assert _di_dalam(win.image_preview, win.page1_columns)
+        # Info terisi + preview punya pixmap.
+        assert win.meta_values["name"].text() == "gambar.png"
+        assert "800x450" in win.meta_values["resolution"].text()
+        assert win.image_preview.pixmap() is not None
+        assert not win.image_preview.pixmap().isNull()
+    finally:
+        win.close()
+
+
 def test_source_close_event_dan_stop():
     """Tes source (tanpa QApplication): gui.py harus punya closeEvent
     + ExportWorker.stop() supaya regresi orphan-ffmpeg (QuadVid
