@@ -1,4 +1,4 @@
-# MBGStudio v0.1.1
+# MBGStudio v0.1.2
 
 Aplikasi Windows ringan untuk membuat **video musik dari 1 gambar**,
 pakai ffmpeg. Musiknya yang panjang, gambarnya yang diam — MBGStudio
@@ -114,11 +114,19 @@ cepat — bukan render 60 detik penuh.
 Repo GitHub: `awanservers/MBGStudio`
 (https://github.com/awanservers/MBGStudio).
 
-Push tag `v0.1.1` → workflow build exe `MBGStudio-v0.1.1.exe`
+Push tag `v0.1.2` → workflow build exe `MBGStudio-v0.1.2.exe`
 (PyInstaller --onefile --windowed, ffmpeg dibundel).
 
 ## Changelog singkat
 
+- **v0.1.2** — Perbaikan tes CI: menutup window di tes GUI tidak
+  lagi memicu dialog konfirmasi (tes mereset state dulu lewat
+  helper `_tutup_tanpa_dialog` sebelum `win.close()`). v0.1.1
+  gagal di CI bukan karena tes gagal, tapi karena CI nyangkut
+  10+ menit: tes dua kolom menutup window dengan gambar terpilih
+  sehingga `closeEvent` menunggu klik dialog modal yang tidak
+  pernah ada yang mengklik. TIDAK ada perubahan perilaku aplikasi
+  untuk user.
 - **v0.1.1** — Perbaikan dari feedback user + frame referensi yang
   dia kirim: gambar mengisi FULL frame, spectrum hanya waveform cyan
   kecil di pojok kiri bawah (showwaves, ~30% lebar, 90px di 720p —
