@@ -1,4 +1,4 @@
-# MBGStudio v0.1.0
+# MBGStudio v0.1.1
 
 Aplikasi Windows ringan untuk membuat **video musik dari 1 gambar**,
 pakai ffmpeg. Musiknya yang panjang, gambarnya yang diam — MBGStudio
@@ -30,6 +30,11 @@ Duplikat 10x via concat `-c copy`: **0,4 detik**, hasil 10 menit
 Render loop 60 detik dengan **SEMUA efek** (debu + zoom ping-pong +
 spectrum) + mux musik 65 detik, 720p Cepat: **78 detik total** di VM,
 hasil 65,07 detik, **2,48 MB**, bitrate **305 kbps** (~137 MB/jam).
+v0.1.1 (waveform showwaves + colorkey, tanpa strip/vstack): render
+loop 60 detik + mux musik 70 detik, 720p Cepat, semua efek:
+**70–123 detik total** di VM (dua kali ukur: 70,6 dan 123,0 detik —
+CPU VM bersama bervariasi, bukan chain-nya), hasil 70,07 detik,
+**2,87 MB**, bitrate **~327 kbps** (~147 MB/jam).
 Jadi export 1 jam musik ≈ 1,5–2 menit di VM; di laptop i3 gen 11
 kemungkinan lebih lambat — belum diukur di hardware user.
 Perkiraan ukuran 1 jam: **~78 MB/jam** (spectrum saja, gambar tes)
@@ -39,7 +44,9 @@ untuk 21:33.
 
 ## Wizard (5 halaman)
 
-1. **Gambar Master** — pilih 1 gambar + info (resolusi, ukuran).
+1. **Gambar Master** — pilih 1 gambar; setelah dipilih tampil dua
+   kolom: kiri info (nama file, resolusi, ukuran) + resolusi output,
+   kanan preview gambar.
 2. **Musik** — tambah file musik, pilihan **Acak / Urut**, tabel
    playlist + total durasi.
 3. **Efek** — overlay (Tanpa / Debu), spectrum on/off, zoom on/off.
@@ -63,15 +70,24 @@ untuk 21:33.
   pertama musik, lalu ikut ter-loop tiap menit. Spectrum tidak
   mengikuti musik setelah menit pertama — spectrum akurat full-durasi
   butuh render full (bukan loop), itu mode terpisah nanti.
-- **Warm-up 10 detik**: spectrum mulai dari kosong dan butuh ~10 detik
-  untuk penuh, jadi render loop dibuat 70 detik lalu 10 detik awalnya
-  dibuang (trim) — supaya frame pertama loop sudah penuh dan
-  sambungan tiap menit halus (tidak ada lompatan spectrum).
+- **Spectrum waveform cyan (v0.1.1)**: spectrum tampil sebagai
+  waveform kecil di pojok kiri bawah (showwaves, satu waveform
+  gabungan stereo, warna cyan), lebar ~30% lebar output, tinggi
+  90px di 720p (135px di FHD). Gambar mengisi FULL frame — tidak
+  ada strip di bawah, tidak ada blurred-fill sisi. v0.1.0 memakai
+  showspectrum stereo dua pita merah-ungu yang menutupi seperempat
+  bawah gambar — jelek dan tulisan bawah thumbnail ketutup.
+- **Warm-up 10 detik**: spectrum dibuat dari 70 detik audio lalu
+  10 detik awalnya dibuang (trim) — supaya frame pertama loop sudah
+  ada waveform-nya dan sambungan tiap menit halus. Warm-up tetap
+  dibutuhkan showwaves: tanpa warm-up, frame 0 loop kosong
+  (terukur 0 piksel cyan); dengan warm-up, frame 0 sudah berisi
+  waveform (~470 piksel cyan di tes e2e).
 - **Zoom harus ping-pong** (masuk 30 detik, keluar 30 detik) supaya
   akhir loop = awal loop; zoom searah bikin lompatan kelihatan di
   sambungan.
-- **Daun jatuh ditunda ke v0.1.1** (butuh aset/animasi daun); v0.1.0
-  hanya overlay Tanpa / Debu.
+- **Daun jatuh ditunda** (butuh aset/animasi daun); v0.1.1 hanya
+  overlay Tanpa / Debu.
 
 ## Menjalankan
 
@@ -98,11 +114,19 @@ cepat — bukan render 60 detik penuh.
 Repo GitHub: `awanservers/MBGStudio`
 (https://github.com/awanservers/MBGStudio).
 
-Push tag `v0.1.0` → workflow build exe `MBGStudio-v0.1.0.exe`
+Push tag `v0.1.1` → workflow build exe `MBGStudio-v0.1.1.exe`
 (PyInstaller --onefile --windowed, ffmpeg dibundel).
 
 ## Changelog singkat
 
+- **v0.1.1** — Perbaikan dari feedback user + frame referensi yang
+  dia kirim: gambar mengisi FULL frame, spectrum hanya waveform cyan
+  kecil di pojok kiri bawah (showwaves, ~30% lebar, 90px di 720p —
+  menggantikan showspectrum dua pita merah-ungu yang menutupi
+  seperempat bawah gambar), halaman 1 dua kolom (kiri info + resolusi
+  output, kanan preview gambar). Bonus: indeks input debu diperbaiki
+  (tanpa spectrum + debu sebelumnya akan gagal karena dust selalu
+  ditulis sebagai input [2]).
 - **v0.1.0** — Rilis pertama: wizard 5 halaman (gambar, musik
   Acak/Urut, efek, lokasi simpan, proses), render loop 60 detik
   (zoom ping-pong + debu + spectrum dekoratif dengan warm-up 10
