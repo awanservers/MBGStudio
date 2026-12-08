@@ -143,17 +143,20 @@ def test_build_loop_command_cepat_720p():
     cmd = _loop_cmd()
     text = " ".join(str(c) for c in cmd)
     assert cmd[0] == "ffmpeg"
-    assert "showspectrum" in text  # spectrum nyala default
+    assert "showwaves" in text  # spectrum nyala default (v0.1.1: waveform cyan)
+    assert "showfreqs" not in text  # spec strip/showfreqs dibatalkan 2026-12-08
+    assert "showspectrum" not in text  # v0.1.0 (dua pita merah-ungu) dihapus
     assert "zoompan" in text  # zoom nyala default
     assert "trim=start=10" in text  # warm-up 10 detik dibuang
     assert "-an" in cmd  # video-only, tanpa audio
     assert "libx264" in cmd  # preset cepat
     assert "veryfast" in cmd
-    # Output 720p: zoompan mengeluarkan frame 1280x720 (gambar di-scale
-    # 1,2x dulu ke 1536x864 sebagai overscan supaya zoom tidak blur,
-    # jadi tidak ada literal "scale=1280:720" — yang dicek adalah
-    # ukuran output akhirnya, "1280x720").
-    assert "1280x720" in text  # ukuran output 720p
+    # Layout v0.1.1 (koreksi): gambar FULL frame 1280x720 — tidak ada
+    # area gambar 1280x540 + strip 1280x180 (vstack) lagi.
+    assert "1280x720" in text  # zoompan mengeluarkan full frame
+    assert "1280x540" not in text
+    assert "1280x180" not in text
+    assert "vstack" not in text
     assert cmd[-1] == "loop.mp4"
 
 
@@ -162,13 +165,48 @@ def test_build_loop_command_kecil_1080p():
     text = " ".join(str(c) for c in cmd)
     assert "libx265" in cmd
     assert "24" in cmd  # CRF 24 preset kecil
-    assert "1920x1080" in text  # ukuran output FHD (lihat komentar di atas)
+    assert "1920x1080" in text  # gambar full frame FHD
+    assert "1920x810" not in text
+    assert "1920x270" not in text
 
 
 def test_build_loop_command_tanpa_spectrum():
     cmd = _loop_cmd(spectrum=False)
     text = " ".join(str(c) for c in cmd)
+    assert "showwaves" not in text
+    assert "showfreqs" not in text
     assert "showspectrum" not in text
+    assert "vstack" not in text  # tanpa spectrum: gambar full frame
+
+
+def test_build_loop_command_waveform_cyan_pojok_kiri_bawah():
+    """v0.1.1 (koreksi 2026-12-08 dari frame referensi user):
+    spectrum = showwaves waveform cyan KECIL di pojok kiri bawah
+    (bukan showspectrum intensity dua pita, bukan strip showfreqs
+    di bawah). Gambar full frame — tidak ada gblur/vstack.
+    """
+    cmd = _loop_cmd()
+    text = " ".join(str(c) for c in cmd)
+    assert "showwaves" in text
+    assert "mode=line" in text
+    assert "split_channels=0" in text
+    assert "colors=cyan" in text
+    # draw=full: waveform terisi penuh (garis 1px hampir hilang di
+    # atas gambar terang setelah kompresi yuv420p/x264).
+    assert "draw=full" in text
+    # 720p: waveform 384x90 (30% lebar, H/8), pojok kiri bawah.
+    assert "showwaves=s=384x90" in text
+    assert "overlay=64:590" in text  # x=5% lebar, y=H-90-40
+    # Latar hitam showwaves di-key out (tanpa ini pojoknya jadi
+    # kotak hitam menutupi gambar).
+    assert "colorkey=black" in text
+    assert "gblur" not in text  # tidak ada blurred-fill sisi
+    assert "vstack" not in text  # tidak ada strip spectrum bawah
+    # FHD: waveform 576x135, pojok x=96, y=1080-135-40=905.
+    cmd_fhd = _loop_cmd(resolution="1080p")
+    text_fhd = " ".join(str(c) for c in cmd_fhd)
+    assert "showwaves=s=576x135" in text_fhd
+    assert "overlay=96:905" in text_fhd
 
 
 def test_build_loop_command_tanpa_zoom():
@@ -181,7 +219,11 @@ def test_build_loop_command_tanpa_debu_tidak_ada_blend():
     cmd = _loop_cmd(dust_path=None)
     text = " ".join(str(c) for c in cmd)
     assert "blend" not in text
-    assert "overlay=0:0" not in text
+    assert "overlay=0:0" not in text  # overlay 0:0 cuma untuk debu
+    # Gambar full frame tetap di-render (zoompan ada), waveform
+    # tetap di-overlay di pojok kiri bawah.
+    assert "zoompan" in text
+    assert "overlay=64:590" in text
 
 
 def test_build_loop_command_dengan_debu_ada_overlay_alpha():
