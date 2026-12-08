@@ -4,11 +4,26 @@ Konsep (sudah teruji lokal, ffmpeg 8.1.2):
 - 1 gambar jadi video loop 60 detik video-only, lalu di-loop
   sepanjang total durasi musik via stream copy. Musik full di-mux
   terpisah (JANGAN loop audio).
-- Spectrum showspectrum bersifat dekoratif; showspectrum mulai
-  KOSONG dan butuh ~10 detik untuk penuh. WAJIB warm-up 10 detik:
-  spectrum dibuat dari 70 detik audio (10 detik pre-roll), lalu
-  trim 10 detik awal, hasil loop 60 detik yang frame pertamanya
-  sudah spectrum penuh. Warm-up 2 detik TERBUKTI belum cukup.
+- Spectrum v0.1.1: showwaves (waveform) KECIL di pojok kiri
+  bawah, warna CYAN — gambar mengisi FULL frame (koreksi
+  2026-12-08 dari frame referensi user). v0.1.0 memakai
+  showspectrum stereo dua pita merah-ungu yang menutupi
+  seperempat bawah gambar (tulisan bawah thumbnail ketutup).
+  Waveform: lebar ~30% lebar output, tinggi 90px di 720p
+  (135px di FHD), posisi x ~5% lebar, y = H - tinggi - 40px.
+  showwaves digambar di atas latar hitam, jadi latarnya
+  di-key out dulu (colorkey=black) supaya gambar di baliknya
+  tetap kelihatan — tanpa ini pojoknya jadi kotak hitam.
+  draw=full (waveform terisi penuh): garis tipis 1px hampir
+  hilang di atas gambar terang setelah kompresi yuv420p/x264
+  (25-75 piksel cyan), draw=full terukur 1711-2630 piksel cyan.
+- Warm-up 10 detik TETAP dipakai: showwaves TERBUKTI butuh
+  warm-up juga — tanpa warm-up, frame 0 loop KOSONG (0 piksel
+  cyan di pojok, terukur 2026-12-08); dengan warm-up, frame 0
+  sudah ada waveform (terukur >1500 piksel cyan di tes loop
+  pendek dengan draw=full).
+  Spectrum dibuat dari 70 detik audio (10 detik pre-roll),
+  lalu trim 10 detik awal.
 - Zoom pelan harus PING-PONG supaya akhir = awal: zoompan
   z = 1+0.04*(1-cos(2*PI*on/frames)) bernilai 1.0 di on=0 dan
   di on=frames (akhir = awal).
@@ -330,9 +345,29 @@ def build_loop_command(
     """SATU perintah ffmpeg: gambar + spectrum + debu -> video loop
     60 detik video-only (-an).
 
+    Layout v0.1.1 (koreksi dari frame referensi user): gambar
+    mengisi FULL frame seperti v0.1.0. TIDAK ADA strip spectrum
+    di bawah, TIDAK ADA blurred-fill sisi. Spectrum hanya overlay
+    KECIL di pojok kiri bawah: showwaves (waveform) warna CYAN,
+    lebar ~30% lebar output, tinggi 90px di 720p (135px di FHD),
+    posisi x ~5% lebar, y = H - tinggi - 40px. Latar hitam
+    showwaves di-key out (colorkey=black) supaya gambar di
+    baliknya tetap kelihatan.
+    draw=full: tiap kolom digambar penuh (bukan garis 1px) —
+    garis tipis TERBUKTI hampir hilang di atas gambar terang
+    setelah kompresi yuv420p/x264 (terukur 25-75 piksel cyan),
+    sedangkan draw=full terukur 1711-2630 piksel cyan (latar
+    terang maupun gelap) dan jauh lebih kelihatan.
+    Warm-up 10 detik tetap dipakai: showwaves tanpa warm-up
+    menghasilkan frame 0 KOSONG (terukur 0 piksel cyan); dengan
+    warm-up, frame 0 sudah ada waveform.
+
     Input: [0] gambar (-loop 1 -framerate fps -i image),
-    [1] audio spectrum (-stream_loop -1 -t {warmup+loop} -i audio),
-    [2] dust (kalau ada: -stream_loop -1 -i dust).
+    [1] audio spectrum (-stream_loop -1 -t {warmup+loop} -i audio)
+    kalau spectrum aktif, [N] dust (kalau ada: -stream_loop -1
+    -i dust) — indeks dust = 2 kalau spectrum aktif, 1 kalau
+    tidak (PERBAIKAN bug laten v0.1.0: dust selalu ditulis [2:v]
+    padahal tanpa spectrum inputnya cuma [0] dan [1]).
     """
     if resolution not in RESOLUTIONS:
         raise ValueError(
@@ -352,20 +387,28 @@ def build_loop_command(
     codec = spec_cfg["codec"]
     preset = spec_cfg["preset"]
     crf = spec_cfg["crf"]
-    spec_h = height // 4
+    # Ukuran + posisi waveform pojok kiri bawah.
+    wave_w = int(width * 0.30)
+    wave_h = height // 8  # 90 di 720p, 135 di FHD
+    wave_x = width // 20  # ~5% lebar (64 di 720p, 96 di FHD)
+    wave_y = height - wave_h - 40
     total_spec = warmup_seconds + loop_seconds
 
     cmd: list[str] = [
         ffmpeg, "-y",
         "-loop", "1", "-framerate", str(fps), "-i", str(image_path),
     ]
+    dust_idx = None
     if spectrum:
         cmd += [
             "-stream_loop", "-1", "-t", str(total_spec),
             "-i", str(spectrum_audio_path),
         ]
+        dust_idx = 2
     if dust_path:
         cmd += ["-stream_loop", "-1", "-i", str(dust_path)]
+        if dust_idx is None:
+            dust_idx = 1
 
     # --- filter graph ---
     parts: list[str] = []
@@ -390,15 +433,15 @@ def build_loop_command(
     if spectrum:
         parts.append(
             f"[1:a]atrim=0:{total_spec},asetpts=PTS-STARTPTS,"
-            f"showspectrum=s={width}x{spec_h}:mode=separate"
-            f":color=intensity:scale=log[spec]"
+            f"showwaves=s={wave_w}x{wave_h}:mode=line:split_channels=0"
+            f":colors=cyan:rate={fps}:draw=full[wave0]"
         )
         parts.append(
-            f"[spec]trim=start={warmup_seconds}:end={total_spec},"
-            f"setpts=PTS-STARTPTS[spec60]"
+            f"[wave0]trim=start={warmup_seconds}:end={total_spec},"
+            f"setpts=PTS-STARTPTS,colorkey=black:0.1:0.1[wave]"
         )
         parts.append(
-            f"{vcur}[spec60]overlay=0:{height - spec_h}[vov]"
+            f"{vcur}[wave]overlay={wave_x}:{wave_y}:format=yuv420[vov]"
         )
         vcur = "[vov]"
     if dust_path:
@@ -411,7 +454,7 @@ def build_loop_command(
         # magenta, mean diff 92,7). Overlay ber-alpha tidak menyentuh
         # warna di luar titik debu (terbukti: pixel tetap
         # (140,213,150), mean diff < 5).
-        parts.append(f"{vcur}[2:v]overlay=0:0:format=yuv420[vov2]")
+        parts.append(f"{vcur}[{dust_idx}:v]overlay=0:0:format=yuv420[vov2]")
         vcur = "[vov2]"
     parts.append(f"{vcur}fps={fps},format=yuv420p,settb=AVTB[vout]")
 
