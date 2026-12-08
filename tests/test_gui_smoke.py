@@ -140,7 +140,7 @@ def test_halaman1_dua_kolom_info_dan_preview(tmp_path):
     # _qapp() dulu: skip (bukan gagal) kalau PySide6 / plugin
     # platform tidak tersedia — baru import Qt setelahnya.
     _qapp()
-    from PySide6.QtWidgets import QHBoxLayout
+    from PySide6.QtWidgets import QFormLayout, QHBoxLayout
 
     from app.gui import MainWindow
 
@@ -156,6 +156,12 @@ def test_halaman1_dua_kolom_info_dan_preview(tmp_path):
         # Setelah dipilih: kolom tampil, layout-nya horizontal.
         assert win.page1_columns.isVisible()
         assert isinstance(win.page1_columns.layout(), QHBoxLayout)
+        # v0.1.3 — kotak info memakai QFormLayout: semua nilai
+        # sejajar dalam satu kolom (bukan QHBoxLayout per-baris yang
+        # bikin nilai zigzag). Kotak memeluk konten (Maximum).
+        assert isinstance(win.meta_box.layout(), QFormLayout)
+        assert win.meta_box.sizePolicy().verticalPolicy() == (
+            win.meta_box.sizePolicy().Policy.Maximum)
 
         def _di_dalam(widget, wadah):
             w = widget
@@ -225,3 +231,40 @@ def test_source_tutup_tanpa_dialog_sebelum_close():
         badan = src.split(f"def {nama}")[1].split("\ndef test_")[0]
         assert "_tutup_tanpa_dialog(win)" in badan
         assert "win.close()" not in badan
+
+
+def test_source_halaman1_info_sejajar_form_layout():
+    """Tes source (tanpa QApplication): kerapian halaman 1 v0.1.3.
+
+    - Kotak "Info gambar master" memakai SATU QFormLayout (nilai
+      sejajar satu kolom), bukan QHBoxLayout per-baris yang bikin
+      nilai zigzag karena lebar label beda-beda.
+    - Kotak memeluk konten (size policy vertikal Maximum) + margin
+      rapat, supaya tidak ada ruang kosong berlebih di bawah baris
+      terakhir.
+    - Kolom kiri punya stretch di ATAS juga (sebelum yang pertama
+      addWidget meta_box), supaya blok kiri terpusat vertikal
+      terhadap preview kanan.
+    """
+    from pathlib import Path
+
+    gui_src = Path(__file__).resolve().parent.parent.joinpath(
+        "app", "gui.py"
+    ).read_text(encoding="utf-8")
+    page1 = gui_src.split("def _build_page1")[1].split(
+        "\n    def _update_page1_columns")[0]
+    # Satu form layout untuk ketiga baris info.
+    assert "QFormLayout(self.meta_box)" in page1
+    assert "meta_layout.addLayout(row)" not in page1
+    assert 'meta_layout.addRow(f"{label}:", val)' in page1
+    # Kotak peluk konten + margin rapat.
+    assert "QSizePolicy.Policy.Maximum" in page1
+    assert "setContentsMargins(12, 8, 12, 12)" in page1
+    # Stretch atas ada SEBELUM kotak info ditambahkan ke kolom kiri.
+    assert page1.index("left_layout.addStretch()") < page1.index(
+        "left_layout.addWidget(self.meta_box)")
+    # Nama atribut tetap (dipakai _update_meta + tes widget).
+    assert 'self.meta_values: dict[str, QLabel] = {}' in page1
+    assert '("Nama file", "name")' in page1
+    assert '("Resolusi", "resolution")' in page1
+    assert '("Ukuran file", "size")' in page1
