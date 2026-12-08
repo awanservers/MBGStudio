@@ -6,5 +6,5 @@ dekoratif), lalu loop itu diulang sepanjang total durasi musik,
 dengan musik full di-mux terpisah.
 """
 
-__version__ = "0.1.2"
+__version__ = "0.1.3"
 APP_NAME = "MBGStudio"
