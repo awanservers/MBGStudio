@@ -50,6 +50,26 @@ def _combo_nilai(combo):
     return data if data is not None else combo.currentText()
 
 
+def _tutup_tanpa_dialog(win):
+    """Tutup MainWindow tanpa memicu dialog konfirmasi closeEvent.
+
+    closeEvent menampilkan dialog modal (dialog.exec()) kalau ada
+    gambar/lagu yang belum diexport — di CI tidak ada user yang
+    mengklik, jadi pytest akan gantung selamanya (v0.1.1: CI
+    nyangkut 10+ menit di step tes karena tes dua kolom menutup
+    window dengan image_path terisi). Reset state dulu supaya
+    closeEvent lewat jalur kosong, lalu tutup. Perilaku dialog
+    untuk user TIDAK diubah.
+    """
+    worker = getattr(win, "worker", None)
+    if worker is not None and worker.isRunning():
+        worker.stop()
+        worker.wait(5000)
+    win.image_path = None
+    win.tracks = []
+    win.close()
+
+
 def test_main_window_terbangun_dan_semua_halaman_bisa_dibuka():
     _qapp()
     from PySide6.QtWidgets import QLabel, QPushButton
@@ -106,7 +126,7 @@ def test_main_window_terbangun_dan_semua_halaman_bisa_dibuka():
         assert win.music_table is not None
         assert win.btn_start_export is not None
     finally:
-        win.close()
+        _tutup_tanpa_dialog(win)
 
 
 def test_halaman1_dua_kolom_info_dan_preview(tmp_path):
@@ -156,7 +176,7 @@ def test_halaman1_dua_kolom_info_dan_preview(tmp_path):
         assert win.image_preview.pixmap() is not None
         assert not win.image_preview.pixmap().isNull()
     finally:
-        win.close()
+        _tutup_tanpa_dialog(win)
 
 
 def test_source_close_event_dan_stop():
@@ -178,3 +198,30 @@ def test_source_close_event_dan_stop():
     assert "def stop(self)" in worker_src
     assert "proc.terminate()" in worker_src
     assert "Batalkan" in gui_src
+
+
+def test_source_tutup_tanpa_dialog_sebelum_close():
+    """Tes source (tanpa QApplication): tes GUI harus mereset state
+    sebelum win.close(), supaya closeEvent tidak memanggil dialog
+    modal (dialog.exec()) — v0.1.1: CI nyangkut 10+ menit di step
+    tes karena tes dua kolom menutup window dengan image_path
+    terisi dan tidak ada user yang mengklik dialog di CI.
+    """
+    from pathlib import Path
+
+    src = Path(__file__).read_text(encoding="utf-8")
+    # Helper ada dan mereset image_path + tracks sebelum close.
+    assert "def _tutup_tanpa_dialog(win):" in src
+    helper = src.split("def _tutup_tanpa_dialog(win):")[1].split("\ndef test_")[0]
+    assert "win.image_path = None" in helper
+    assert "win.tracks = []" in helper
+    assert "win.close()" in helper
+    # Kedua tes GUI menutup window lewat helper, bukan win.close()
+    # langsung (yang akan memicu dialog modal di closeEvent).
+    for nama in (
+        "test_main_window_terbangun_dan_semua_halaman_bisa_dibuka",
+        "test_halaman1_dua_kolom_info_dan_preview",
+    ):
+        badan = src.split(f"def {nama}")[1].split("\ndef test_")[0]
+        assert "_tutup_tanpa_dialog(win)" in badan
+        assert "win.close()" not in badan
