@@ -483,22 +483,18 @@ class MainWindow(QMainWindow):
         drop_layout.addLayout(btn_row)
         layout.addWidget(drop)
 
-        # Preview gambar (lebar ~520, jaga rasio, smooth).
-        self.image_preview = QLabel()
-        self.image_preview.setAlignment(Qt.AlignCenter)
-        self.image_preview.setVisible(False)
-        layout.addWidget(self.image_preview)
+        # Dua kolom setelah gambar dipilih (v0.1.1 — sebelumnya
+        # preview + info numpuk vertikal): kiri kartu info +
+        # resolusi output, kanan preview gambar.
+        self.page1_columns = QWidget()
+        columns = QHBoxLayout(self.page1_columns)
+        columns.setContentsMargins(0, 0, 0, 0)
+        columns.setSpacing(16)
 
-        res_row = QHBoxLayout()
-        res_row.addWidget(QLabel("Resolusi output:"))
-        self.resolution_combo = _combo_from(RESOLUTIONS, current="720p", width=220)
-        res_row.addWidget(self.resolution_combo)
-        res_row.addStretch()
-        res_hint = QLabel("720p default — file lebih kecil, render lebih cepat.")
-        res_hint.setObjectName("muted")
-        res_row.addWidget(res_hint)
-        layout.addLayout(res_row)
-
+        left = QWidget()
+        left_layout = QVBoxLayout(left)
+        left_layout.setContentsMargins(0, 0, 0, 0)
+        left_layout.setSpacing(14)
         self.meta_box = QGroupBox("Info gambar master")
         meta_layout = QVBoxLayout(self.meta_box)
         self.meta_values: dict[str, QLabel] = {}
@@ -515,14 +511,43 @@ class MainWindow(QMainWindow):
             row.addWidget(val, stretch=1)
             meta_layout.addLayout(row)
             self.meta_values[key] = val
-        self.meta_box.setVisible(False)
-        layout.addWidget(self.meta_box)
+        left_layout.addWidget(self.meta_box)
+
+        res_row = QHBoxLayout()
+        res_row.addWidget(QLabel("Resolusi output:"))
+        self.resolution_combo = _combo_from(RESOLUTIONS, current="720p", width=220)
+        res_row.addWidget(self.resolution_combo)
+        res_row.addStretch()
+        left_layout.addLayout(res_row)
+        res_hint = QLabel("720p default — file lebih kecil, render lebih cepat.")
+        res_hint.setObjectName("muted")
+        res_hint.setWordWrap(True)
+        left_layout.addWidget(res_hint)
+        left_layout.addStretch()
+        columns.addWidget(left, stretch=1)
+
+        # Preview gambar (lebar ~520, jaga rasio, smooth).
+        self.image_preview = QLabel()
+        self.image_preview.setAlignment(Qt.AlignCenter)
+        columns.addWidget(self.image_preview, stretch=1,
+                          alignment=Qt.AlignTop)
+
+        self.page1_columns.setVisible(False)
+        layout.addWidget(self.page1_columns)
         layout.addStretch()
         return page
 
+    def _update_page1_columns(self):
+        """Tampilkan/sembunyikan dua kolom halaman 1.
+
+        Kolom (info + preview) hanya tampil kalau sudah ada gambar
+        yang dipilih; kalau belum, halaman 1 cuma drop zone.
+        """
+        self.page1_columns.setVisible(bool(self.image_path))
+
     def _update_meta(self):
         if not self.image_path or not self.image_info:
-            self.meta_box.setVisible(False)
+            self._update_page1_columns()
             return
         info = self.image_info
         size_mb = self.image_path.stat().st_size / 1024 / 1024
@@ -535,21 +560,22 @@ class MainWindow(QMainWindow):
         }
         for key, text in values.items():
             self.meta_values[key].setText(text)
-        self.meta_box.setVisible(True)
+        self._update_page1_columns()
 
     def _update_preview(self):
         if not self.image_path:
             self.image_preview.clear()
-            self.image_preview.setVisible(False)
+            self._update_page1_columns()
             return
         pixmap = QPixmap(str(self.image_path))
         if pixmap.isNull():
             self.image_preview.clear()
-            self.image_preview.setVisible(False)
+            self._update_page1_columns()
             return
         scaled = pixmap.scaledToWidth(520, Qt.SmoothTransformation)
         self.image_preview.setPixmap(scaled)
         self.image_preview.setVisible(True)
+        self._update_page1_columns()
 
     def set_image_file(self, path: Path):
         if not path.exists():
